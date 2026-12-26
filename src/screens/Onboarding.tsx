@@ -1,31 +1,25 @@
-import { Fragment, ReactNode, useEffect, useRef, useState } from 'react';
-import { ArrowRight2, Badge, Button, ChatComposer, DropdownMenu, Icon, Input, Logo, SelectChevronIcon, Shop, SourceIcon } from '@channel-lift/ui';
+import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityDisclosure, ArrowRight2, Button, ChatComposer, Drawer, DropdownMenu, Icon, Input, Logo, PencilIcon, SelectChevronIcon, Shop, SourceIcon } from '@channel-lift/ui';
 import { STORE } from '../data';
-import { SOURCES as SOURCES_BY_ID, SetupAnswer, SourceId, count, employee, feedCounts, mentioned, now, useStore } from '../store';
-import { Avatar, JobCards, TextLink } from '../ui';
-import { JobRun } from '../JobRun';
-import { boardOf } from '../boards';
+import { SetupAnswer, SourceId, count, feedCounts, now, useStore } from '../store';
+import { Avatar } from '../ui';
 import type { Beat } from '../beats';
-import { jobById, workNow } from '../jobs';
-import { StorePreview, previewState } from '../StorePreview';
-import { Mentions, RunStatus, Said, TeamRun, useRun } from '../TeamRun';
+import { CHANNELS, ChannelId } from '../boards';
+import { EcosystemPanel, ServiceId, ecosystemOf } from '../Ecosystem';
+import { useRun } from '../TeamRun';
 
 interface Choice {
   title: string;
   sub: string;
   icon?: ReactNode;
-  /** A source logo: neutral tile so brand colours read true. */
-  logo?: boolean;
-  /** What happens after picking this; gives the card a taller layout. */
-  next?: string;
   /** Words that mean this answer when the owner types it. */
   words: RegExp;
 }
 
 const CLIENTS = 'My clients’ stores';
 const BUSINESS: Choice[] = [
-  { title: 'My own store', sub: 'I sell my own products', next: 'Set up your store', icon: <Icon as={Shop} size={24} />, words: /\b(own|my (store|shop|brand)|(run|have) a (store|shop|brand)|myself|mine)\b/i },
-  { title: CLIENTS, sub: 'I manage stores for other businesses', next: 'Start with one client', icon: <span className="flex gap-1"><Icon as={Shop} size={24} /><Icon as={Shop} size={24} /></span>, words: /\b(clients?|agency|agencies|customers?|other businesses)\b/i },
+  { title: 'My own store', sub: 'I sell my own products', icon: <Icon as={Shop} size={20} className="text-primary" />, words: /\b(own|my (store|shop|brand)|(run|have) a (store|shop|brand)|myself|mine)\b/i },
+  { title: CLIENTS, sub: 'I manage stores for other businesses', icon: <Icon as={Shop} size={20} className="text-primary" />, words: /\b(clients?|agency|agencies|customers?|other businesses)\b/i },
 ];
 const SELLS: Choice[] = [
   { title: 'Clothing & outdoor', sub: 'Apparel, shoes, gear', words: /cloth|apparel|shoe|fashion|outdoor|wear/i },
@@ -33,114 +27,163 @@ const SELLS: Choice[] = [
   { title: 'Beauty & health', sub: 'Skincare, care, wellness', words: /beauty|health|skin|cosmetic|wellness/i },
   { title: 'Something else', sub: 'Pets, food, toys, anything', words: /something else|other/i },
 ];
-const FILE_MARKS = <span className="flex items-center gap-1"><SourceIcon kind="csv" small /><SourceIcon kind="xml" small /><SourceIcon kind="sheet" small /></span>;
+const FILE_MARKS = <span className="flex items-center gap-0.5"><SourceIcon kind="csv" small /><SourceIcon kind="xml" small /><SourceIcon kind="sheet" small /></span>;
 const SOURCES: Choice[] = [
-  { title: 'Shopify', sub: 'Shopify store', logo: true, icon: <SourceIcon kind="shopify" compact />, words: /shopify/i },
-  { title: 'WooCommerce', sub: 'WordPress store', logo: true, icon: <SourceIcon kind="woocommerce" small />, words: /woo|wordpress/i },
-  // One tile with three marks reads cleaner at 375px than three near-identical file tiles.
-  { title: 'File or sheet', sub: 'CSV, XML or Google Sheet', logo: true, icon: FILE_MARKS, words: /csv|xml|sheet|file|excel/i },
+  { title: 'Shopify', sub: 'Shopify store', icon: <SourceIcon kind="shopify" small />, words: /shopify/i },
+  { title: 'WooCommerce', sub: 'WordPress store', icon: <SourceIcon kind="woocommerce" small />, words: /woo|wordpress/i },
+  { title: 'File or sheet', sub: 'CSV, XML or Google Sheet', icon: FILE_MARKS, words: /csv|xml|sheet|file|excel/i },
 ];
+const logoOf = (id: ChannelId) => {
+  const c = CHANNELS.find((x) => x.id === id)!;
+  return c.logo ? <img src={c.logo} alt="" className="h-5 w-5 object-contain" /> : <span className="text-[11px] font-bold text-neutral-900">{c.name}</span>;
+};
+const FIRST_FEED: Choice[] = [{ title: 'Google Shopping', sub: 'Free listings and Shopping ads', icon: logoOf('google'), words: /google|shopping|yes|build|ok|sure/i }];
+/** What can be added after the first feed. Google Ads and Analytics report back to Channel Lift; they get no feed. */
+const MORE: (Choice & { id: ChannelId; service?: boolean })[] = [
+  { id: 'meta', title: 'Instagram & Facebook', sub: 'Meta product catalog', icon: logoOf('meta'), words: /meta|instagram|facebook/i },
+  { id: 'ebay', title: 'eBay', sub: 'Marketplace listings', icon: logoOf('ebay'), words: /ebay/i },
+  { id: 'ads', service: true, title: 'Google Ads', sub: 'Connected service: what your ads cost and sell', icon: logoOf('ads'), words: /ads/i },
+  { id: 'visits', service: true, title: 'Google Analytics', sub: 'Connected service: visits to your store', icon: logoOf('visits'), words: /analytics|visits/i },
+];
+
 /** The connect step for the picked source. `whose` is "your" or the client's name. */
-function connectFor(source: string | undefined, whose: string): { id: SourceId; ask: string; icon: ReactNode; title: string; sub: string; cta: string; said: string } {
-  const ask = `Connect ${whose} store and my team reads the catalog. We only read: nothing in the store changes.`;
-  if (source === 'WooCommerce') return { id: 'woocommerce', ask, icon: <SourceIcon kind="woocommerce" />, title: SOURCES_BY_ID.woocommerce.detail, sub: 'You approve access in the WordPress admin yourself. Lifty never sees your password.', cta: 'Connect store', said: `Connected ${STORE.name}` };
-  if (source === 'File or sheet') return { id: 'file', ask: `Add ${whose} product file or sheet and my team reads the catalog. We only read: nothing in the file changes.`, icon: FILE_MARKS, title: 'CSV or XML file, or a Google Sheet link', sub: 'We read it once now. You can set a refresh schedule later.', cta: 'Add file or sheet', said: `Added the product file for ${STORE.name}` };
-  return { id: 'shopify', ask, icon: <SourceIcon kind="shopify" compact />, title: STORE.domain, sub: 'You sign in to Shopify yourself. Lifty never sees your password.', cta: 'Connect store', said: `Connected ${STORE.name}` };
+function connectFor(source: string | undefined, whose: string): { id: SourceId; admin?: string; icon: ReactNode; title: string; sub: string; cta: string; said: string } {
+  if (source === 'WooCommerce') return { id: 'woocommerce', admin: 'your WordPress admin', icon: <SourceIcon kind="woocommerce" />, title: 'northwind-outdoor.com', sub: 'You approve read-only access in your WordPress admin. Lifty never sees your password.', cta: 'Connect store', said: `Connected ${STORE.name}` };
+  if (source === 'File or sheet') return { id: 'file', icon: FILE_MARKS, title: 'CSV or XML file, or a Google Sheet link', sub: 'We read it once now. You can set a refresh schedule later.', cta: 'Add file or sheet', said: `Added the product file for ${STORE.name}` };
+  return { id: 'shopify', admin: 'Shopify', icon: <SourceIcon kind="shopify" compact />, title: STORE.domain, sub: `You sign in to Shopify and approve read-only access for ${whose} store. Lifty never sees your password.`, cta: 'Connect store', said: `Connected ${STORE.name}` };
 }
 /** Demo switch: ?catalog=large imports 8,500 products on the store timer instead of 248 at once. */
 const LARGE = 8500;
 const isLarge = () => new URLSearchParams(location.search).get('catalog') === 'large';
 
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
+/** Options inside Lifty's message: logo, title, a muted line and a chevron; two per row at most. */
 function ChoiceCards({ options, onPick }: { options: Choice[]; onPick: (title: string) => void }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {options.map((o) => (
-        <button
-          key={o.title}
-          type="button"
-          onClick={() => onPick(o.title)}
-          className={`group flex gap-3 rounded-cl border border-neutral-200 bg-white p-4 text-left transition-colors hover:border-primary hover:bg-primary-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${o.next ? 'items-start sm:flex-col sm:p-5' : 'items-center'}`}
-        >
-          {o.icon && <span aria-hidden="true" className={`flex h-10 min-w-[2.5rem] shrink-0 items-center justify-center rounded-cl px-1.5 ${o.logo ? 'bg-neutral-50' : 'bg-primary-50 text-primary'}`}>{o.icon}</span>}
+        <button key={o.title} type="button" onClick={() => onPick(o.title)} className={`group flex items-center gap-3 rounded-cl border border-neutral-200 bg-white px-4 py-3 text-left hover:border-neutral-300 hover:bg-neutral-50 ${FOCUS}`}>
+          {o.icon && <span aria-hidden="true" className="flex h-8 min-w-[2rem] shrink-0 items-center justify-center">{o.icon}</span>}
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className={`font-semibold text-neutral-900 ${o.next ? 'text-base' : 'text-sm'}`}>{o.title}</span>
-            <span className={`text-neutral-600 ${o.next ? 'text-sm' : 'text-xs'}`}>{o.sub}</span>
-            {o.next && <span className="mt-3 flex items-center gap-1 text-sm font-medium text-primary">{o.next} <Icon as={ArrowRight2} size={16} /></span>}
+            <span className="text-sm font-medium text-neutral-900">{o.title}</span>
+            <span className="text-xs text-neutral-600">{o.sub}</span>
           </span>
-          {!o.next && <span className="text-neutral-400 group-hover:text-primary"><Icon as={ArrowRight2} size={16} /></span>}
+          <Icon as={ArrowRight2} size={16} className="shrink-0 text-neutral-400 group-hover:text-neutral-700" />
         </button>
       ))}
     </div>
   );
 }
 
-/** One setup question. While it waits for an answer it is the biggest thing on the page; answered, it goes quiet. */
-function Question({ n, of, ask, hint, open, children }: { n: number; of: number; ask: string; hint?: string; open: boolean; children: ReactNode }) {
-  if (!open) return <p>{ask}</p>;
+/** Lifty's turn: plain text on the page, its mark once per turn, no name or time. */
+function Lifty({ children }: { children: ReactNode }) {
   return (
-    <>
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-neutral-600">Question {n} of {of}</p>
-        <h2 className="text-h4 font-bold text-neutral-900">{ask}</h2>
-        {hint && <p className="text-sm text-neutral-600">{hint}</p>}
+    <div className="flex gap-3">
+      <span className="pt-0.5"><Avatar id="lifty" size={28} /></span>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 break-words text-base leading-7 text-neutral-800">
+        <p className="sr-only">Lifty:</p>
+        {children}
       </div>
-      {children}
-    </>
+    </div>
   );
 }
 
-/** The goal picked on the start screen, in Lifty’s words. */
-const GOALS: Record<string, string> = { google: 'get your products on Google', meta: 'get you selling on Instagram', ads: 'find the ads that waste money', profit: 'find out what you really earn' };
+/** The owner's message: a neutral bubble on the right; an edit button shows on hover or focus where editing is possible. */
+function Mine({ text, onEdit }: { text: string; onEdit?: () => void }) {
+  return (
+    <div className="group flex items-center justify-end gap-1 pl-10">
+      {onEdit && (
+        <button type="button" onClick={onEdit} aria-label={`Edit your answer: ${text}`} className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-cl text-neutral-500 opacity-0 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:opacity-100 group-hover:opacity-100 ${FOCUS}`}>
+          <PencilIcon className="h-4 w-4" />
+        </button>
+      )}
+      <p className="max-w-[80%] whitespace-pre-line break-words rounded-panel bg-neutral-100 px-4 py-2.5 text-base text-neutral-900"><span className="sr-only">You: </span>{text}</p>
+    </div>
+  );
+}
 
-/** How an employee introduces their job when the owner calls them by name. */
-const JOBS: Record<string, string> = {
-  catalog: 'I look after your product data.',
-  feed: 'I look after your Google Shopping feed.',
-  profit: 'I look after your sales and profit numbers.',
-  ads: 'I check what your ads cost and what they sell.',
-  stock: 'I look after your orders and stock.',
-};
+/** Follow-up requests under Lifty's answer: outlined, small, a muted arrow; two per row at most. */
+function Suggestions({ items, onPick }: { items: string[]; onPick: (text: string) => void }) {
+  if (!items.length) return null;
+  return (
+    <div role="group" aria-label="Suggested requests" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      {items.map((t) => (
+        <button key={t} type="button" onClick={() => onPick(t)} className={`group flex min-h-10 items-center gap-2 rounded-cl border border-neutral-200 bg-white px-3 py-2 text-left text-sm text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50 ${FOCUS}`}>
+          <span className="flex-1">{t}</span>
+          <span aria-hidden="true" className="text-neutral-400 group-hover:text-neutral-700">→</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One piece of Lifty's work as a quiet line that opens to the steps really done, playing from the same clock as the store. */
+function Task({ beats, run, step, current }: { beats: Beat[]; run: ReturnType<typeof useRun>; /** Replaces the label of a step with live numbers. */ step?: (i: number, label: string) => string; current?: string }) {
+  const [open, setOpen] = useState(false);
+  const work = beats[0] as Extract<Beat, { kind: 'work' }>;
+  const at = Math.min(work.steps.length - 1, run.t);
+  const label = (i: number) => (step ? step(i, work.steps[i]) : work.steps[i]);
+  const entries = work.steps.slice(0, run.done ? work.steps.length : at + 1).map((s, i) => ({ id: s, label: label(i), current: !run.done && i === at }));
+  return <ActivityDisclosure label={run.done ? work.done : current ?? work.title} state={run.done ? 'done' : 'working'} entries={entries} open={open} onOpenChange={setOpen} />;
+}
+
+function Handoff({ icon, title, sub, children }: { icon: ReactNode; title: string; sub: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-cl border border-neutral-200 bg-white p-4">
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="flex shrink-0">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-sm font-medium text-neutral-900">{title}</p>
+          <p className="text-xs text-neutral-600">{sub}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** A reply after the first feed: what the owner asked and what Lifty answered, with any control that is still actionable. */
+interface Extra { id: string; ask: string; reply: string; offer?: 'channels' | 'google' | ServiceId }
 
 export function Onboarding() {
-  const { s, importing, jobs: allJobs, act, continueToGoogle, finish, startImport, setSource, setClient, setSetup, logout } = useStore();
+  const { s, importing, act, connectGoogle, finish, startImport, setSource, setClient, setSetup, logout, addChannel, connectService, removeFromEcosystem } = useStore();
   const [large] = useState(isLarge);
   const c = s.catalog;
-  // The chat keeps the counts from before the missing details were filled.
   const feed = feedCounts([], c.read);
   const [moveOn, setMoveOn] = useState(false);
   // Kept in the store, so skipping, logging out or a reload never loses an answer.
-  const { answers, clientAt } = s.setup ?? { answers: [] as SetupAnswer[], clientAt: '' };
+  const { answers, clientAt, auth } = s.setup ?? { answers: [] as SetupAnswer[], clientAt: '', auth: undefined };
   const [answeredBefore] = useState(answers.length);
   const [clientDraft, setClientDraft] = useState('');
-  /** What the owner typed, who answers, and where in the chat it was said. */
-  const [notes, setNotes] = useState<{ text: string; to: string; reply: string; at: string; step: number; shown: number }[]>([]);
-  const [startedAt] = useState(now);
+  const [extras, setExtras] = useState<Extra[]>([]);
+  const [notes, setNotes] = useState<{ text: string; reply: string; step: number }[]>([]);
+  const [drawer, setDrawer] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const step = answers.length;
   const forClients = answers[0]?.value === CLIENTS;
   const askClient = forClients && !clientAt;
   /** "your" for the owner's own store, else the client's name: "Trailhead’s". */
   const whose = forClients ? `${STORE.name}’s` : 'your';
-  const Whose = forClients ? whose : 'Your';
-  const questions = forClients ? 4 : 3;
   const source = answers[2]?.value;
   const connect = connectFor(source, whose);
   const early = s.setup?.source;
   // A source picked on the start screen answers its question by itself.
   const pick = (value: string, text = value) => setSetup({ answers: [...answers, { text, value, at: now() }, ...(answers.length === 1 && early ? [{ text: early, value: early, at: now() }] : [])] });
-  const goal = s.setup?.goal;
   const nameClient = (name: string) => {
     setClient(name.trim());
     setSetup({ clientAt: now() });
   };
-  const connectStore = (text?: string) => {
+  /** Only after the store's admin confirmed: until then the connection is pending, never connected. */
+  const connected = (text?: string) => {
     setSource(connect.id);
     if (large) startImport(LARGE);
-    pick(connect.said, text);
+    setSetup({ answers: [...answers, { text: text ?? connect.said, value: connect.said, at: now() }], auth: undefined });
   };
-  /** Back to an earlier question; what came after it is asked again. */
+  const startConnect = () => (connect.admin ? setSetup({ auth: 'pending' }) : connected());
+  /** Back to an earlier answer; what depended on it is asked again and a pending connection is dropped. */
   const change = (n: number) => {
-    setSetup({ answers: answers.slice(0, n) });
+    setSetup({ answers: answers.slice(0, n), auth: undefined });
     setNotes((all) => all.filter((x) => x.step < n));
     if (n === 0 && forClients) {
       setClient('');
@@ -151,89 +194,84 @@ export function Onboarding() {
   const file = connect.id === 'file';
   const soFar = importing ? ' so far' : '';
   const total = count(c.total);
-  // A large import never holds the owner: the team goes on after the first batch, or at once with "Continue".
+  // A large import never holds the owner: Lifty goes on after the first batch, or at once with "Continue".
   const waiting = large && !moveOn && c.read === 0;
 
-  // Lifty calls each employee in when there is work for them; the Profit Analyst only when the source has orders.
-  const check: Beat[] = [
-    { kind: 'note', text: file ? 'Product file added, read-only' : `${source} connected, read-only` },
-    { kind: 'joined', ids: ['catalog'] },
-    { kind: 'say', who: 'lifty', text: `@Catalog Specialist please read the products and tell us what you find. Don’t change anything in the ${file ? 'file' : 'store'}.` },
-    {
-      kind: 'work', who: 'catalog', title: `Reading ${STORE.name}`, done: importing ? `Still reading ${STORE.name}` : `Read ${STORE.name}`,
-      steps: [file ? 'Open the product file' : `Open ${source}`, large ? `Read the first of ${total} products` : `Read ${total} products and their photos`, 'Compare titles, colours, sizes and prices', 'Check stock levels'],
-      hold: waiting ? 1 : undefined,
-      progress: large ? (c.read / c.total) * 100 : undefined,
-      extra: large && (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-sm tabular-nums text-neutral-800" aria-live="polite">{c.read ? `${count(c.read)} of ${total} products read` : `Starting to read ${total} products`}</p>
-          {c.failed > 0 && <p className="text-sm text-neutral-600">Some products couldn’t be read. They’re tried again at the end.</p>}
-          {waiting && <Button variant="secondary" size="sm" onClick={() => setMoveOn(true)}>Continue, your team keeps going</Button>}
-        </div>
-      ),
-    },
-    {
-      kind: 'say', who: 'catalog',
-      text: c.read === 0
-        ? 'The first products are on their way. I’ll keep reading while the others start.'
-        : `I read ${count(c.read)} products${soFar}. ${count(feed.eligible)} are complete. ${feed.blocked} are missing something: ${feed.barcodes} a barcode and ${feed.colours} a colour. I didn’t change anything.`,
-    },
-    { kind: 'joined', ids: file ? ['feed'] : ['profit', 'feed'] },
-    { kind: 'say', who: 'lifty', text: `Thanks @Catalog Specialist. ${file ? '' : '@Profit Analyst please look at the sales. '}@Feed Specialist please check the products against Google’s rules.` },
-    ...(file ? [] : [{ kind: 'work', who: 'profit', title: 'Checking your sales', done: 'Checked your sales', steps: [`Read ${count(STORE.orders)} orders from the last 12 months`, 'Match the orders to products', 'Look for missing cost prices'] } satisfies Beat]),
-    { kind: 'work', who: 'feed', along: !file, title: 'Checking Google’s rules', done: 'Checked Google’s rules', steps: ['Match products to Google categories', 'Check the details Google asks for', 'Check images and prices'] },
-    ...(file ? [] : [{ kind: 'say', who: 'profit', text: `${Whose} sales are in. 4 products have no cost price, so I’ll show their profit as an estimate until you add it.` } satisfies Beat]),
-    { kind: 'say', who: 'feed', text: c.read === 0 ? 'I’ll check each product against Google’s rules as soon as it arrives.' : `${count(feed.eligible)} of ${count(c.read)} products${soFar} can go in a Google Shopping feed. The other ${feed.blocked} from @Catalog Specialist’s list have to wait.` },
-  ];
-  // Employees also call each other: the Feed Specialist asks the Catalog Specialist for the missing barcodes.
-  const build: Beat[] = [
-    { kind: 'say', who: 'lifty', text: '@Feed Specialist please build the feed. Nothing goes to Google yet.' },
-    { kind: 'work', who: 'feed', title: `Building ${whose} Google Shopping feed`, done: `Built ${whose} Google Shopping feed`, steps: ['Add the products that are ready', 'Keep the blocked products out', 'Validate every product'] },
-    { kind: 'say', who: 'feed', text: '@Catalog Specialist 8 products have no barcode, so Google won’t show them. Can you find them?' },
-    { kind: 'work', who: 'catalog', title: 'Looking for the missing details', done: 'Found the missing details', steps: ['Search the supplier sheet for 8 barcodes', 'Test every barcode', 'Read the colour of 4 products from their photos'] },
-    { kind: 'say', who: 'catalog', text: `@Feed Specialist I found all 8 on the supplier sheet. They’re yours. ${STORE.owner}, I also prepared a colour for the other 4. I’ll wait for your yes before I change them.` },
-    { kind: 'say', who: 'feed', text: 'Thanks @Catalog Specialist. I’ll add the 8 barcodes to the feed now.' },
-  ];
-  const checking = useRun(check, step > 3, answeredBefore > 3);
+  const read: Beat[] = [{ kind: 'work', who: 'catalog', title: 'Preparing your product catalog', done: `Read ${count(c.read)} products${soFar} from ${STORE.name}`, steps: [file ? 'Opening your product file' : 'Connecting to your store', 'Importing products', 'Reviewing product information'], hold: waiting ? 1 : undefined }];
+  const build: Beat[] = [{ kind: 'work', who: 'feed', title: 'Preparing your Google Shopping feed', done: `Prepared your feed: ${count(feed.eligible)} of ${count(c.read)} products included`, steps: ['Checking Google Shopping’s requirements', 'Preparing the category and attribute mappings', 'Validating every product', 'Generating the feed with eligible products'] }];
+  const reading = useRun(read, step > 3, answeredBefore > 3);
   const building = useRun(build, step > 4, answeredBefore > 4);
-  const runs = [[check, checking], [build, building]] as const;
-  const busy = checking.canSkip || building.canSkip;
-  // After the feed is built the journey goes on here: Google first, then whatever the owner picks.
-  const journey = building.done ? s.runs : [];
-  const current = journey[journey.length - 1];
-  const moving = current && !current.over;
-  const clock = journey.map((r) => `${r.steps.length}.${r.steps[r.steps.length - 1].t}`).join();
-  const goOn = building.done && !importing && !s.runs.length;
-  useEffect(() => {
-    if (goOn) continueToGoogle();
-  }, [goOn]);
-  const crew = ['lifty', ...new Set(runs.flatMap(([beats, run]) => beats.slice(0, run.shown).flatMap((b) => (b.kind === 'joined' ? b.ids : []))))];
+  const busy = reading.canSkip || building.canSkip;
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [step, clientAt, checking.t, building.t, notes.length, clock, moving]);
-
-  // The owner's own goal comes first in the next steps, then Instagram.
-  const jobs = allJobs.filter((j) => !j.growth);
-  const rank = (id: string) => (id === goal ? 2 : id === 'meta' ? 1 : 0);
+  }, [step, clientAt, auth, reading.t, building.t, notes.length, extras.length]);
 
   const goHome = () => {
     location.hash = '#/today';
     finish();
   };
-  // The preview opens with the connect question and stays until setup ends.
-  const preview = step >= 3;
-  const BUILD = `Build ${forClients ? 'the' : 'my'} Google Shopping feed`;
+  // The ecosystem panel opens once there is something real to show: a picked source.
+  const panel = step >= 3;
+  const eco = ecosystemOf({
+    source: step >= 3 ? connect.id : undefined,
+    auth,
+    connected: step > 3,
+    storeName: STORE.name,
+    products: c.read,
+    channels: s.channels,
+    feeds: s.channels.includes('google') && step > 4 ? { google: building.done ? 'ready' : 'preparing' } : {},
+    included: feed.eligible,
+    accounts: { google: s.google },
+    services: s.services,
+  });
+  const chooseFeed = (title: string, text = title) => {
+    addChannel('google');
+    pick(title, text);
+  };
+
+  const remaining = MORE.filter((m) => !s.channels.includes(m.id) && !s.services.includes(m.id as ServiceId));
+  const suggestions = building.done ? [
+    ...(feed.blocked ? ['Show me which products were excluded', 'Help me fix the missing information'] : []),
+    ...(remaining.length ? ['Add another channel'] : []),
+    ...(s.google ? [] : ['Connect Google Merchant Center']),
+    'Take me to Today',
+  ].filter((t) => !extras.some((e) => e.ask === t && e.offer !== 'channels')) : [];
+  const reply = (ask: string): Extra | undefined => {
+    const id = `${Date.now()}`;
+    if (/exclud|left out|blocked/i.test(ask)) return { id, ask, reply: `${feed.blocked} products are not in the feed: ${feed.barcodes} have no barcode (GTIN) and ${feed.colours} have no colour. Google Shopping needs both for clothing. I didn’t fill them in, because I can’t know the right values.` };
+    if (/fix|missing/i.test(ask)) return { id, ask, reply: `Add the barcodes and colours in ${file ? 'your product file' : `your ${connect.id === 'woocommerce' ? 'WooCommerce' : 'Shopify'} admin`}, or send the supplier sheet in Team chat and the Catalog Specialist checks it with you. When the products change, I prepare the feed again.` };
+    if (/channel|add/i.test(ask)) return { id, ask, reply: 'Which one should I add? Channels get their own feed later; services only report back.', offer: 'channels' };
+    if (/merchant|connect google/i.test(ask)) return { id, ask, reply: 'Sign in with the Google account that owns your Merchant Center. Connecting sends nothing: publishing always waits for your yes.', offer: 'google' };
+    return undefined;
+  };
+  /** A follow-up request after the first feed; false when Lifty has no prepared answer for it. */
+  const ask = (text: string) => {
+    if (/today|dashboard|home/i.test(text)) {
+      goHome();
+      return true;
+    }
+    const r = reply(text);
+    if (r) setExtras((all) => [...all, r]);
+    return !!r;
+  };
+  const addMore = (title: string) => {
+    const m = MORE.find((x) => x.title === title)!;
+    if (m.service) return setExtras((all) => [...all, { id: `${Date.now()}`, ask: m.title, reply: `Sign in to ${m.title} with your Google account. It only reports back to Channel Lift; nothing is sent to it.`, offer: m.id as ServiceId }]);
+    addChannel(m.id);
+    setExtras((all) => [...all, { id: `${Date.now()}`, ask: m.title, reply: `Added ${m.title}. Its feed isn’t prepared yet: that’s a separate job you can start from Today.` }]);
+  };
+
   /** A typed answer counts the same as picking a card. Returns false when the text doesn't answer the open question. */
   const answer = (text: string) => {
-    if (/\?\s*$/.test(text) || /@\w/.test(text)) return false;
+    if (/\?\s*$/.test(text)) return false;
     if (askClient) {
       nameClient(text.slice(0, 60));
       return true;
     }
     const yes = /^(yes|yeah|yep|ok|okay|sure|go|do it|please do|build|connect)\b/i.test(text.trim());
-    if (step === 3 && yes) connectStore(text);
-    else if (step === 4 && checking.done && yes) pick(BUILD, text);
+    if (step === 3 && yes && !auth) startConnect();
+    else if (step === 4 && reading.done && FIRST_FEED[0].words.test(text)) chooseFeed(FIRST_FEED[0].title, text);
     else {
       const options = [BUSINESS, SELLS, SOURCES][step] ?? [];
       const fits = options.filter((o) => o.words.test(text));
@@ -245,190 +283,206 @@ export function Onboarding() {
     return true;
   };
   const send = (text: string) => {
-    if (answer(text) || (building.done && act(text))) return;
-    const id = mentioned(text, Object.keys(JOBS)) ?? 'lifty';
-    const next = askClient ? 'Type the name of your first client and we’ll keep going.' : busy ? 'The team is still working. We’ll be back with the result in a moment.' : moving ? 'Choose one of the options above and we’ll keep going.' : step > 4 ? 'Pick a next step above, or go to Today and ask me there.' : 'Pick one of the options above and we’ll keep going.';
-    const reply = id === 'lifty' ? `Thanks, noted. ${next}` : `Hi ${STORE.owner}, I’m the ${employee(id).name}. ${JOBS[id]} ${next}`;
-    setNotes((n) => [...n, { text, to: id, reply, at: now(), ...(current ? { step: 5 + journey.length, shown: current.steps.length - 1 } : { step, shown: step > 4 ? building.shown : checking.shown }) }]);
+    if (answer(text) || (building.done && (ask(text) || act(text)))) return;
+    const next = askClient ? 'Type the name of your first client and we’ll keep going.' : busy ? 'I’m still working on it and will be back with the result in a moment.' : building.done ? 'Pick one of the suggestions above, or go to Today and ask me there.' : 'Pick one of the options above and we’ll keep going.';
+    setNotes((n) => [...n, { text, reply: `Thanks, noted. ${next}`, step }]);
   };
-  /** The owner's answer to a question, with a way to change it until the store is connected. */
-  const mine = (n: number) => (
-    <Said who="you" at={answers[n].at}>
-      <div className="flex flex-wrap items-baseline gap-x-3"><p>{answers[n].text}</p>{step <= 3 && n < 3 && <TextLink onClick={() => change(n)}>Change<span className="sr-only"> your answer: {answers[n].text}</span></TextLink>}</div>
-    </Said>
-  );
-  /** What the owner wrote at this point of the chat, with the answer from the employee they named. */
-  const typed = (at: number, shown = 0) =>
-    notes.filter((n) => n.step === at && n.shown === shown).map((n, i) => (
-      <Fragment key={i}>
-        <Said who="you" at={n.at}><p><Mentions text={n.text} /></p></Said>
-        <Said who={n.to} at={n.at}><p>{n.reply}</p></Said>
-      </Fragment>
+  const typed = (at: number) =>
+    notes.filter((n) => n.step === at).map((n, i) => (
+      <div key={i} className="flex flex-col gap-8">
+        <Mine text={n.text} />
+        <Lifty><p>{n.reply}</p></Lifty>
+      </div>
     ));
+  /** The owner's answer, editable until the store is connected. */
+  const mine = (n: number) => <Mine text={answers[n].text} onEdit={step <= 3 && n < 3 ? () => change(n) : undefined} />;
 
-  return (
-    // Full viewport: logo bar, then the chat fills the rest and scrolls on its own, so nothing is cut off.
-    <div className="fixed inset-0 flex flex-col bg-white">
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-neutral-200 px-4 sm:px-6">
-        <Logo className="h-8" />
-        <DropdownMenu
-          label="Account"
-          triggerLabel={`Account menu, ${STORE.owner}`}
-          triggerClassName="flex h-10 items-center gap-2 rounded-cl px-2 text-sm font-medium text-neutral-900 hover:bg-neutral-100"
-          triggerIcon={<><Avatar id="you" size={32} /><span className="max-w-[8rem] truncate">{STORE.owner}</span><SelectChevronIcon /></>}
-          items={[
-            { id: 'home', label: step > 4 ? 'Go to Today' : 'Skip setup', onSelect: goHome },
-            { id: 'logout', label: 'Log out', onSelect: logout },
-          ]}
-        />
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row-reverse">
-        <div className={`shrink-0 overflow-hidden bg-surface-page transition-[width] duration-700 ease-standard motion-reduce:transition-none ${preview ? 'border-b border-neutral-200 md:w-[46%] md:border-b-0 md:border-l' : 'h-0 md:h-auto md:w-0'}`} onTransitionEnd={(ev) => ev.target === ev.currentTarget && end.current?.scrollIntoView({ block: 'end' })}>
-          {preview && <div className="h-full md:w-[46vw]"><StorePreview p={previewState(check, checking, build, building, step > 3)} board={current && boardOf(journey)} crew={current && workNow(current)} icon={connect.icon} total={c.total} read={c.read} eligible={feed.eligible} blocked={feed.blocked} live={large} /></div>}
-        </div>
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <h1 className="sr-only">Set up your store</h1>
-        <div className="flex-1 overflow-y-auto px-6 py-6" role="log" aria-label="Setup with Lifty">
-          <div className="mx-auto flex max-w-3xl flex-col gap-7">
-            <Said who="lifty" at={startedAt}>
-              <p>Hi {STORE.owner}, I’m Lifty. {goal && GOALS[goal] ? `Let’s ${GOALS[goal]}. First a few quick questions, then my team gets to work.` : 'A few quick questions, then my team gets to work.'}</p>
-              <Question n={1} of={questions} ask="Whose products do you want to sell?" open={step === 0}>
-                <ChoiceCards options={BUSINESS} onPick={pick} />
-              </Question>
-            </Said>
-            {typed(0)}
-            {step > 0 && mine(0)}
+  const conversation = (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 pb-6 pt-8 sm:px-6">
+      <Lifty>
+        <p>Hi {STORE.owner}, I’m Lifty. I’ll connect your products, check them and prepare your first product feed. Whose products do you want to sell?</p>
+        {step === 0 && <ChoiceCards options={BUSINESS} onPick={pick} />}
+      </Lifty>
+      {typed(0)}
+      {step > 0 && mine(0)}
 
-            {forClients && (
-              <Said who="lifty" at={answers[0].at}>
-                <Question n={2} of={questions} ask="Which client do you want to start with?" hint="One client is enough for now." open={askClient}>
-                  <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(ev) => { ev.preventDefault(); if (clientDraft.trim()) nameClient(clientDraft); }}>
-                    <div className="flex-1"><Input label="Client’s store name" placeholder="For example, Northwind Outdoor" maxLength={60} value={clientDraft} onChange={(ev) => setClientDraft(ev.target.value)} /></div>
-                    <Button type="submit" className="self-start sm:self-auto" disabled={!clientDraft.trim()}>Continue</Button>
-                  </form>
-                </Question>
-              </Said>
-            )}
-            {forClients && clientAt && <Said who="you" at={clientAt}><p>{STORE.name}</p></Said>}
+      {forClients && (
+        <Lifty>
+          <p>Which client do you want to start with? One is enough for now.</p>
+          {askClient && (
+            <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(ev) => { ev.preventDefault(); if (clientDraft.trim()) nameClient(clientDraft); }}>
+              <div className="flex-1"><Input label="Client’s store name" hideLabel placeholder="Client’s store name" maxLength={60} value={clientDraft} onChange={(ev) => setClientDraft(ev.target.value)} /></div>
+              <Button type="submit" variant="secondary" className="self-start sm:self-auto" disabled={!clientDraft.trim()}>Continue</Button>
+            </form>
+          )}
+        </Lifty>
+      )}
+      {forClients && clientAt && <Mine text={STORE.name} />}
 
-            {step > 0 && !askClient && (
-              <Said who="lifty" at={clientAt || answers[0].at}>
-                <Question n={questions - 1} of={questions} ask={forClients ? `What does ${STORE.name} sell?` : 'What do you sell?'} hint="It tells my team which channels and rules fit." open={step === 1}>
-                  <ChoiceCards options={SELLS} onPick={pick} />
-                </Question>
-              </Said>
-            )}
-            {typed(1)}
-            {step > 1 && mine(1)}
+      {step > 0 && !askClient && (
+        <Lifty>
+          <p>{forClients ? `What does ${STORE.name} sell?` : 'What do you sell?'} It tells me which channel rules apply.</p>
+          {step === 1 && <ChoiceCards options={SELLS} onPick={pick} />}
+        </Lifty>
+      )}
+      {typed(1)}
+      {step > 1 && mine(1)}
 
-            {step > 1 && (
-              <Said who="lifty" at={answers[1].at}>
-                <Question n={questions} of={questions} ask={`Where are ${whose} products today?`} hint="You can add more sources later." open={step === 2}>
-                  <ChoiceCards options={SOURCES} onPick={pick} />
-                </Question>
-              </Said>
-            )}
-            {typed(2)}
-            {step > 2 && mine(2)}
+      {step > 1 && (
+        <Lifty>
+          <p>Where are {whose} products today?</p>
+          {step === 2 && <ChoiceCards options={SOURCES} onPick={pick} />}
+        </Lifty>
+      )}
+      {typed(2)}
+      {step > 2 && mine(2)}
 
-            {step > 2 && (
-              <Said who="lifty" at={answers[2].at}>
-                <p>{connect.ask}</p>
-                {step === 3 && (
-                  <div className="flex flex-col gap-3 rounded-cl border border-neutral-200 p-4 sm:flex-row sm:items-center">
-                    <span aria-hidden="true" className="flex shrink-0">{connect.icon}</span>
+      {step > 2 && (
+        <Lifty>
+          <p>{file ? `Add ${whose} product file or sheet and I’ll read the catalog. Nothing in the file changes.` : `Connect ${whose} store and I’ll read the catalog. I only read: nothing in the store changes.`}</p>
+          {step === 3 && !auth && (
+            <Handoff icon={connect.icon} title={connect.title} sub={connect.sub}>
+              <Button onClick={startConnect}>{connect.cta}</Button>
+            </Handoff>
+          )}
+          {step === 3 && auth === 'pending' && (
+            <>
+              <p>I opened {connect.admin} for you. Approve the read-only access there and I’ll take it from here. Your store shows as pending until it confirms.</p>
+              <Handoff icon={connect.icon} title={connect.title} sub="Waiting for your approval">
+                <Button variant="secondary" onClick={() => connected()}>Approve in {connect.id === 'woocommerce' ? 'WordPress' : 'Shopify'}</Button>
+                <Button variant="ghost" onClick={() => setSetup({ auth: 'failed' })}>Demo: approval fails</Button>
+                <Button variant="ghost" onClick={() => setSetup({ auth: undefined })}>Cancel</Button>
+              </Handoff>
+            </>
+          )}
+          {step === 3 && auth === 'failed' && (
+            <>
+              <p>{connect.id === 'woocommerce' ? 'WooCommerce' : 'Shopify'} didn’t confirm the connection, so nothing is connected. This happens when the approval page is closed or access is refused.</p>
+              <div><Button variant="secondary" onClick={() => setSetup({ auth: 'pending' })}>Try again</Button></div>
+            </>
+          )}
+        </Lifty>
+      )}
+      {typed(3)}
+      {step > 3 && mine(3)}
+
+      {step > 3 && (
+        <Lifty>
+          <Task beats={read} run={reading} step={(i, l) => (i === 1 && c.read > 0 ? `${l}: ${count(c.read)} of ${total} read` : l)} />
+          {large && !reading.done && (
+            <div className="flex flex-col items-start gap-2">
+              <p>Larger catalogs take a little longer. I keep reading in the background, so you can continue while I work.</p>
+              {waiting && <Button variant="secondary" size="sm" onClick={() => setMoveOn(true)}>Continue</Button>}
+            </div>
+          )}
+          {reading.done && (
+            <>
+              <p>
+                I read {count(c.read)} products{soFar} from {STORE.name}. {count(feed.eligible)} have everything a channel usually needs; {feed.blocked} are missing a barcode or a colour. Where should your first product feed go?
+              </p>
+              {step === 4 && <ChoiceCards options={FIRST_FEED} onPick={chooseFeed} />}
+            </>
+          )}
+        </Lifty>
+      )}
+      {typed(4)}
+      {step > 4 && mine(4)}
+
+      {step > 4 && (
+        <Lifty>
+          <Task beats={build} run={building} />
+          {building.done && (
+            <>
+              <p>
+                {feed.eligible > 0
+                  ? <>Your first product feed is ready. I included the {count(feed.eligible)} products{soFar} that meet Google Shopping’s requirements. {feed.blocked > 0 && `${feed.blocked} need more information before they can be included.`}</>
+                  : 'No product meets Google Shopping’s requirements yet, so there is no feed to show. Fill in the missing details and I’ll prepare it again.'}
+              </p>
+              {feed.eligible > 0 && (
+                <div className="rounded-cl border border-neutral-200 bg-white" aria-label="Feed result" role="group">
+                  <div className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
+                    <span aria-hidden="true">{logoOf('google')}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="break-words text-sm font-semibold text-neutral-900">{connect.title}</p>
-                      <p className="text-xs text-neutral-600">{connect.sub}</p>
-                    </div>
-                    <Button className="self-start sm:self-center" onClick={() => connectStore()}>{connect.cta}</Button>
-                  </div>
-                )}
-              </Said>
-            )}
-            {typed(3)}
-            {step > 3 && mine(3)}
-
-            {step > 3 && <TeamRun beats={check} run={checking} at={answers[3].at} after={(n) => (n < check.length || !checking.done) && typed(4, n)} />}
-
-            {step > 3 && checking.done && (
-              <Said who="lifty" at={answers[3].at}>
-                <p>
-                  Thanks team. {STORE.owner}, {forClients ? `for ${STORE.name} ` : ''}I’d start with a <strong>Google Shopping</strong> feed{c.read > 0 && <>: <strong>{count(feed.eligible)} of {count(c.read)}</strong> products look ready{soFar}</>}. The Feed Specialist builds and checks it, and is included in your plan. You can connect Google afterwards.
-                </p>
-                {step === 4 && (
-                  <div className="flex flex-col gap-4 rounded-cl border border-primary-200 bg-primary-50/50 p-4">
-                    <div className="flex items-center gap-3">
-                      <Avatar id="feed" size={44} />
-                      <div className="flex-1">
-                        <p className="text-sm font-semibold text-neutral-900">Google Shopping</p>
-                        <p className="text-xs text-neutral-600">Feed Specialist · free listings and feed quality</p>
-                      </div>
-                      <Badge variant="success" shape="pill">Included</Badge>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button onClick={() => pick(BUILD)}>{BUILD}</Button>
-                      <Button variant="secondary" onClick={() => pick(BUILD)}>Compare channels later</Button>
+                      <p className="truncate text-sm font-medium text-neutral-900">{STORE.name} · Google Shopping</p>
+                      <p className="text-xs text-neutral-600">Generated and validated · not sent to Google</p>
                     </div>
                   </div>
-                )}
-              </Said>
-            )}
-            {checking.done && typed(4, check.length)}
-            {step > 4 && mine(4)}
-            {step > 4 && <TeamRun beats={build} run={building} at={answers[4].at} after={(n) => (n < build.length || !building.done) && typed(5, n)} />}
-
-            {building.done && (
-              <Said who="lifty" at={answers[4].at}>
-                <p>{Whose} Google Shopping feed is generated {importing ? 'from the products read so far, ' : ''}and validated.</p>
-                <div className="flex flex-col gap-3 rounded-cl bg-neutral-50 p-4" aria-live="polite">
-                  <p className="text-sm font-semibold text-neutral-900">{count(c.read)} {importing ? `of ${count(c.total)} products checked so far` : 'products checked'}</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <p className="text-h4 font-bold tabular-nums text-success-800">{count(feed.eligible)}</p>
-                      <p className="text-sm text-neutral-600">Eligible{soFar}</p>
-                    </div>
-                    <div>
-                      <p className="text-h4 font-bold tabular-nums text-warning-800">{feed.blocked}</p>
-                      <p className="text-sm text-neutral-600">Blocked{soFar}{feed.blocked === 12 ? ': 8 need a barcode, 4 a colour' : ''}</p>
-                    </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3 text-sm">
+                    <dt className="text-neutral-600">Included</dt><dd className="text-right font-medium tabular-nums text-neutral-900">{count(feed.eligible)} products</dd>
+                    <dt className="text-neutral-600">Excluded</dt><dd className="text-right font-medium tabular-nums text-neutral-900">{feed.blocked} products</dd>
+                    <dt className="text-neutral-600">Target channel</dt><dd className="text-right text-neutral-900">Google Shopping</dd>
+                    <dt className="text-neutral-600">Feed link</dt><dd className="text-right text-neutral-600">Created when you publish</dd>
+                  </dl>
+                  <div className="border-t border-neutral-200 px-4 py-3">
+                    <Button variant="secondary" size="sm" onClick={() => { location.hash = '#/channels'; finish(); }}>View feed</Button>
                   </div>
                 </div>
-                {importing ? (
-                  <>
-                    <p>The Catalog Specialist keeps reading the rest in the background; Today shows the progress. Nothing is sent to Google without your yes.</p>
-                    <Button size="lg" className="self-start" onClick={goHome}>Continue, your team keeps going</Button>
-                  </>
-                ) : <p>Let’s fill in the last details, then put your products on Google. Nothing is sent without your yes.</p>}
-              </Said>
-            )}
-
-            {building.done && typed(5, build.length)}
-            {journey.map((r, i) => (
-              <Fragment key={r.id}>
-                {i > 0 && <Said who="you" at={r.steps[0].at}><p>{jobById(r.job).start}</p></Said>}
-                <JobRun run={r} after={(scene) => typed(6 + i, scene)} />
-              </Fragment>
-            ))}
-            {current?.over && (
-              <Said who="lifty" at={current.steps[current.steps.length - 1].at}>
-                <p>{jobs.length ? 'When you’re ready, these are good next steps.' : 'That’s everything for now. I’ll tell you when something needs you.'}</p>
-                {jobs.length > 0 && <JobCards jobs={[...jobs].sort((a, b) => rank(b.id) - rank(a.id))} title="Next steps" stay />}
-                <Button variant={jobs.length ? 'secondary' : 'primary'} className="self-start" onClick={goHome}>Go to Today</Button>
-              </Said>
-            )}
-            {runs.map(([beats, run], i) => run.canSkip && <RunStatus key={i} beats={beats} run={run} onSkip={run.skip} />)}
-            <div ref={end} />
+              )}
+              {importing && <p>I’m still reading the rest of your catalog in the background, so these counts are for the products read so far.</p>}
+            </>
+          )}
+        </Lifty>
+      )}
+      {building.done && typed(5)}
+      {extras.map((e, i) => {
+        const latest = i === extras.length - 1;
+        return (
+          <div key={e.id} className="flex flex-col gap-8">
+            <Mine text={e.ask} />
+            <Lifty>
+              <p>{e.reply}</p>
+              {latest && e.offer === 'channels' && remaining.length > 0 && <ChoiceCards options={remaining} onPick={addMore} />}
+              {latest && e.offer === 'google' && !s.google && <div><Button variant="secondary" onClick={connectGoogle}>Sign in to Google</Button></div>}
+              {e.offer === 'google' && s.google && <p>Merchant Center is connected. Your feed is still not sent.</p>}
+              {e.offer && e.offer !== 'channels' && e.offer !== 'google' && (
+                s.services.includes(e.offer) ? <p>{MORE.find((m) => m.id === e.offer)!.title} is connected.</p>
+                : latest && <div><Button variant="secondary" onClick={() => connectService(e.offer as ServiceId)}>Sign in to Google</Button></div>
+              )}
+            </Lifty>
           </div>
-        </div>
+        );
+      })}
+      {building.done && <div className="pl-10"><Suggestions items={suggestions} onPick={ask} /></div>}
+      <div ref={end} />
+    </div>
+  );
 
-        <div className="border-t border-neutral-200 px-6 py-4">
-          <div className="mx-auto max-w-3xl">
-            <ChatComposer rows={1} label="Message Lifty" placeholder={crew.length > 1 ? 'Message the team, or @mention someone…' : 'Or type your answer…'} onSend={send} />
-          </div>
+  return (
+    // The page never scrolls: the chat list and the panel each scroll inside their own column.
+    <div className="flex h-dvh flex-col overflow-hidden bg-white">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-neutral-200 px-4 sm:px-6">
+        <Logo className="h-7" />
+        <div className="flex items-center gap-2">
+          {panel && <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setDrawer(true)}>Store ecosystem</Button>}
+          <DropdownMenu
+            label="Account"
+            triggerLabel={`Account menu, ${STORE.owner}`}
+            triggerClassName="flex h-10 items-center gap-2 rounded-cl px-2 text-sm font-medium text-neutral-900 hover:bg-neutral-100"
+            triggerIcon={<><Avatar id="you" size={28} /><span className="hidden max-w-[8rem] truncate sm:inline">{STORE.owner}</span><SelectChevronIcon /></>}
+            items={[
+              { id: 'home', label: building.done ? 'Go to Today' : 'Skip setup', onSelect: goHome },
+              { id: 'logout', label: 'Log out', onSelect: logout },
+            ]}
+          />
         </div>
-      </section>
+      </header>
+      <div className="flex min-h-0 flex-1">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <h1 className="sr-only">Set up your store with Lifty</h1>
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" role="log" aria-label="Conversation with Lifty">{conversation}</div>
+          <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 sm:px-6">
+            <ChatComposer rows={1} label="Message Lifty" placeholder="Message Lifty…" onSend={send} />
+          </div>
+        </section>
+        {panel && (
+          <aside aria-label="Your store ecosystem" className="hidden min-h-0 min-w-0 shrink-0 animate-pop-in overflow-hidden border-l border-neutral-200 bg-surface-page lg:block lg:w-5/12">
+            <EcosystemPanel eco={eco} onRemove={removeFromEcosystem} />
+          </aside>
+        )}
       </div>
+      <Drawer open={drawer && panel} onClose={() => setDrawer(false)} title="Your store ecosystem">
+        <EcosystemPanel eco={eco} onRemove={removeFromEcosystem} />
+      </Drawer>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { Facts, Group, MadeBy, NEVER, answer } from './agents';
 import { TICK, playback } from './beats';
-import { progressOfJobs } from './boards';
+import { ChannelId, progressOfJobs } from './boards';
+import type { AuthState, ServiceId } from './Ecosystem';
 import { Choice, JOBS, Job, Run, Vals, amountIn, askOf, jobById, sceneOf } from './jobs';
 import { GOALS, Goal, GoalStep } from './goals';
 import { APPROVALS, Approval, CHAT, EMPLOYEES, Employee, Level, Message, OPS, Op, REPLIES, STORE, TASKS, Task } from './data';
@@ -101,7 +102,11 @@ interface State extends Account {
   /** Demo: what to return to after looking at Today as a new owner. */
   before?: StoreState;
   /** What the owner answered in setup, so they can skip or log out and carry on later. Null for an account that never started it. */
-  setup: { answers: SetupAnswer[]; clientAt: string; /** The job they picked on the start screen (Job.id in jobs.ts). */ goal?: string; /** The product source they picked there, before setup asked. */ source?: string } | null;
+  setup: { answers: SetupAnswer[]; clientAt: string; /** The job they picked on the start screen (Job.id in jobs.ts). */ goal?: string; /** The product source they picked there, before setup asked. */ source?: string; /** The store connection while the owner approves it in their store's admin; cleared once connected. */ auth?: AuthState } | null;
+  /** Channels the owner added, oldest first. A channel shows in the store ecosystem only once it is here. */
+  channels: ChannelId[];
+  /** Services the owner connected (Google Ads, Google Analytics): they report back, they get no feed. */
+  services: ServiceId[];
 }
 
 const fresh = (): State => ({
@@ -141,6 +146,8 @@ const fresh = (): State => ({
   autos: {},
   active: false,
   setup: null,
+  channels: [],
+  services: [],
 });
 
 function load(): State {
@@ -388,15 +395,13 @@ function useStoreValue() {
     const states = g.steps.map(stepState);
     return { ...g, states, done: states.filter((x) => x === 'done').length, hidden: (s.ideas[g.id] ?? 0) > Date.now() };
   });
-  /** `setup`: straight on from building the feed, so nobody asked for it, and the barcodes found there go in first. */
-  const startJob = (j: Job, text = j.start, setup = false) =>
+  const startJob = (j: Job, text = j.start) =>
     set((st) => {
-      if (setup) st = { ...st, tasks: st.tasks.map((t) => (t.id === 't2' ? { ...t, title: t.outcome!, status: 'done' as const, progress: 100, time: now() } : t)) };
       const feed = feedCounts(st.tasks, st.catalog.read);
-      const vals: Vals = { owner: STORE.owner, source: st.source === 'file' ? 'your product file' : SOURCES[st.source].name, eligible: feed.eligible, blocked: feed.blocked, hired: st.team, google: st.google, ...(setup && { setup: true as const }) };
+      const vals: Vals = { owner: STORE.owner, source: st.source === 'file' ? 'your product file' : SOURCES[st.source].name, eligible: feed.eligible, blocked: feed.blocked, hired: st.team, google: st.google };
       const run: Run = { id: uid('r'), job: j.id, vals, steps: [{ scene: j.first(vals), at: now(), t: 0 }] };
       const next = { ...st, runs: [...st.runs, run] };
-      return log(post(setup ? next : post(next, 'team', 'you', text), 'team', 'lifty', j.title, { run: run.id }), run.id, 'lifty', `Started: ${j.title.charAt(0).toLowerCase()}${j.title.slice(1)}`, undefined, setup ? 'The next step after your feed was built.' : 'You asked for it in Team chat.');
+      return log(post(post(next, 'team', 'you', text), 'team', 'lifty', j.title, { run: run.id }), run.id, 'lifty', `Started: ${j.title.charAt(0).toLowerCase()}${j.title.slice(1)}`, undefined, 'You asked for it in Team chat.');
     });
   /** The owner's answer to a job: a choice, or an amount. `said` replaces the prepared words when they typed it. */
   const answerJob = (id: string, choice: Pick<Choice, 'say' | 'to' | 'effect'>, said = choice.say, cost?: number) =>
@@ -550,8 +555,6 @@ function useStoreValue() {
     showGoals: () => set((st) => ({ ...st, ideas: {} })),
     jobs: importing ? [] : jobs,
     startJob: (id: string) => startJob(jobById(id)),
-    /** Setup goes on after the feed is built: last details, Google, and the owner's yes to publish. */
-    continueToGoogle: () => startJob(jobById('google'), undefined, true),
     act,
     answerJob,
     skipJob: (id: string) => set((st) => settle(editRun(st, id, (r) => atStep(r, { t: progressOf(r).total })), id)),
@@ -571,6 +574,10 @@ function useStoreValue() {
     setLiveView: (liveView: 'board' | 'list') => set((st) => ({ ...st, liveView })),
     setClient: (client: string) => set((st) => ({ ...st, client })),
     setSource: (source: SourceId) => set((st) => ({ ...st, source })),
+    addChannel: (id: ChannelId) => set((st) => (st.channels.includes(id) ? st : { ...st, channels: [...st.channels, id] })),
+    connectService: (id: ServiceId) => set((st) => (st.services.includes(id) ? st : { ...st, services: [...st.services, id] })),
+    /** Takes a channel or service out of the ecosystem; Google Shopping also forgets its Merchant Center sign-in. */
+    removeFromEcosystem: (id: string) => set((st) => ({ ...st, channels: st.channels.filter((c) => c !== id), services: st.services.filter((c) => c !== id), google: id === 'google' ? false : st.google })),
     // A new account starts clean, without jobs from an earlier one.
     start: (owner: string, email?: string) => set(() => ({ ...fresh(), owner, email, setup: { answers: [], clientAt: '' }, stage: 'onboarding' })),
     setSetup: (change: Partial<NonNullable<State['setup']>>) => set((st) => ({ ...st, setup: { answers: [], clientAt: '', ...st.setup, ...change } })),
