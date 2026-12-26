@@ -1,0 +1,14 @@
+@import '../../channel-lift/packages/ui/src/styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: 'Inter';
+  color-scheme: light;
+}
+
+body {
+  @apply bg-surface-page font-sans text-neutral-900 antialiased;
+}

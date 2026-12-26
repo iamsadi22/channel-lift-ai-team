@@ -1,0 +1,11 @@
+{
+  "name": "channel-lift-ai-team",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "../channel-lift/node_modules/.bin/vite",
+    "build": "../channel-lift/node_modules/.bin/vite build",
+    "preview": "../channel-lift/node_modules/.bin/vite preview --port 8767",
+    "deploy": "npm run build && cp -R .vercel dist/ && cd dist && npx --yes vercel@69.10.0 deploy --prod --yes"
+  }
+}
