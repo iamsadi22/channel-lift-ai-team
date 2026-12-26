@@ -1,80 +1,13 @@
 import { ReactNode, useState } from 'react';
 import { Badge, Button, Checkbox, Drawer, EmptyState, Icon, ShieldTick, StatCard, SuccessIcon, useToast, SourceIcon } from '@channel-lift/ui';
-import { Approval, STORE } from './data';
+import { Approval } from './data';
+import { Avatar } from './Avatar';
 import { SOURCES, employee, useStore } from './store';
+import { Job, Run, askOf, jobById } from './jobs';
 
+export { Avatar };
 export const eur = (n: number) => `€${n.toLocaleString('en-IE')}`;
 export const go = (path: string) => (location.hash = `#/${path}`);
-
-// Each employee is a small character: a body shape in a Channel Lift colour token, a face, and one prop for the job.
-type Shape = 'hill' | 'square' | 'clover' | 'bucket' | 'sun' | 'cloud';
-type Prop = 'antenna' | 'glasses' | 'cap' | 'shades' | 'headset' | 'lens';
-const LOOK: Record<string, { body: string; shape: Shape; prop: Prop }> = {
-  lifty: { body: 'fill-primary-400', shape: 'square', prop: 'antenna' },
-  gia: { body: 'fill-success-400', shape: 'clover', prop: 'glasses' },
-  theo: { body: 'fill-chart-3', shape: 'bucket', prop: 'cap' },
-  penny: { body: 'fill-warning-600', shape: 'cloud', prop: 'lens' },
-  mika: { body: 'fill-danger', shape: 'hill', prop: 'headset' },
-  sage: { body: 'fill-warning', shape: 'sun', prop: 'shades' },
-  iris: { body: 'fill-info', shape: 'clover', prop: 'lens' },
-  eddie: { body: 'fill-neutral-450', shape: 'hill', prop: 'cap' },
-  otto: { body: 'fill-warning-800', shape: 'square', prop: 'headset' },
-};
-
-// 12-point sun around (24, 22).
-const SUN = Array.from({ length: 24 }, (_, i) => {
-  const r = i % 2 ? 11 : 15;
-  const a = (i * Math.PI) / 12;
-  return `${(24 + r * Math.sin(a)).toFixed(1)},${(22 - r * Math.cos(a)).toFixed(1)}`;
-}).join(' ');
-
-function Body({ shape }: { shape: Shape }) {
-  switch (shape) {
-    case 'square': return <rect x="12" y="10" width="24" height="24" rx="6" />;
-    case 'clover': return <><circle cx="18" cy="16" r="7" /><circle cx="30" cy="16" r="7" /><circle cx="18" cy="28" r="7" /><circle cx="30" cy="28" r="7" /><rect x="16" y="14" width="16" height="16" /></>;
-    case 'bucket': return <path d="M16 10h16q2 0 3 3l3 19q0 3-3 3H13q-3 0-3-3l3-19q1-3 3-3z" />;
-    case 'sun': return <polygon points={SUN} />;
-    case 'cloud': return <><circle cx="17" cy="19" r="7" /><circle cx="26" cy="15" r="8" /><circle cx="32" cy="23" r="6" /><circle cx="27" cy="29" r="7" /><circle cx="18" cy="28" r="7" /></>;
-    default: return <path d="M12 35C11 22 14 9 24 9s13 13 12 26z" />;
-  }
-}
-
-function Prop({ prop }: { prop: Prop }) {
-  switch (prop) {
-    case 'antenna': return <><path d="M24 10V5" /><circle cx="24" cy="4" r="2" className="fill-neutral-900" /><path d="M17 17.5l4-1" /></>;
-    case 'glasses': return <><circle cx="19.5" cy="21" r="3.5" /><circle cx="28.5" cy="21" r="3.5" /><path d="M23 21h2" /></>;
-    case 'cap': return <><path d="M12 15h24" strokeWidth="2" /><path d="M20 15v-2h8v2" /></>;
-    case 'shades': return <><rect x="15" y="18" width="8" height="5" rx="2" className="fill-neutral-900" /><rect x="25" y="18" width="8" height="5" rx="2" className="fill-neutral-900" /><path d="M23 19.5h2" /></>;
-    case 'headset': return <><path d="M10 24a14 14 0 0 1 28 0" /><rect x="8" y="22" width="4" height="7" rx="2" className="fill-neutral-900" /><rect x="36" y="22" width="4" height="7" rx="2" className="fill-neutral-900" /><path d="M39 29l2-4" /></>;
-    default: return <><circle cx="20" cy="22" r="5" /><path d="M16.5 25.5L11 31" strokeWidth="2" /></>;
-  }
-}
-
-export function Avatar({ id, size = 32 }: { id: string; size?: number }) {
-  const look = LOOK[id];
-  if (!look) {
-    return (
-      <span aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-neutral-900 font-semibold text-white">
-        {STORE.owner.charAt(0).toUpperCase()}
-      </span>
-    );
-  }
-  const covered = look.prop === 'shades';
-  return (
-    <svg aria-hidden="true" viewBox="5 1 38 45" width={size} height={size} className="shrink-0 overflow-visible">
-      <ellipse cx="24" cy="44" rx="11" ry="1.5" className="fill-neutral-100" />
-      <g className="fill-none stroke-neutral-900" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M19 34v8h-2.5M29 34v8h2.5M12.5 27l-4 3M35.5 27l4-3.5" />
-      </g>
-      <g className={look.body}><Body shape={look.shape} /></g>
-      {!covered && <><circle cx="20" cy="21" r="1.4" className="fill-neutral-900" /><circle cx="28" cy="21" r="1.4" className="fill-neutral-900" /></>}
-      <g className="fill-none stroke-neutral-900" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 26.5q3 2.5 6 0" />
-        <Prop prop={look.prop} />
-      </g>
-    </svg>
-  );
-}
 
 export function PageHeader({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -167,6 +100,45 @@ export function ApprovalRow({ a, onOpen }: { a: Approval; onOpen: () => void }) 
   );
 }
 
+/** A job that waits for the owner's decision in Team chat. */
+export function WaitingJobRow({ run }: { run: Run }) {
+  const e = employee(jobById(run.job).lead);
+  return (
+    <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Avatar id={e.id} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-xs text-neutral-600">{e.name} · {e.role}</p>
+          <p className="text-base font-medium text-neutral-900">{askOf(run)!.title}</p>
+          <p className="text-sm text-neutral-700">{jobById(run.job).title}</p>
+        </div>
+      </div>
+      <Button variant="secondary" size="sm" className="self-start sm:self-center" onClick={() => go('chat/team')}>Answer in Team chat</Button>
+    </div>
+  );
+}
+
+/** Jobs the owner can hand to the team. Starting one opens Team chat, where the team works on it. */
+export function JobCards({ jobs, title, max = 4, stay }: { jobs: Job[]; title?: string; max?: number; /** The job runs right here instead of in Team chat. */ stay?: boolean }) {
+  const { startJob } = useStore();
+  const [all, setAll] = useState(false);
+  const more = jobs.length > max && <TextLink onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${jobs.length}`}</TextLink>;
+  return (
+    <section className="flex flex-col gap-3">
+      {title && <SectionTitle title={title} action={more} />}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {jobs.slice(0, all ? undefined : max).map((j) => (
+          <button key={j.id} type="button" onClick={() => { startJob(j.id); if (!stay) go('chat/team'); }} className="flex items-center gap-3 rounded-cl border border-neutral-200 bg-white p-4 text-left transition-colors hover:border-primary hover:bg-primary-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <Avatar id={j.lead} size={32} />
+            <span className="flex min-w-0 flex-1 flex-col"><span className="text-sm font-semibold text-neutral-900">{j.title}</span><span className="text-xs text-neutral-600">{j.sub}</span></span>
+          </button>
+        ))}
+      </div>
+      {!title && more && <div>{more}</div>}
+    </section>
+  );
+}
+
 /** The full decision: evidence, before and after, affected products, and one approval action. */
 export function ApprovalDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { s, decide, snooze, fill } = useStore();
@@ -200,11 +172,11 @@ export function ApprovalDrawer({ id, onClose }: { id: string | null; onClose: ()
   const offer = s.chat[a.from]?.some((m) => m.offer && m.offer === a.alwaysPerm);
   if (approved) {
     return (
-      <Drawer open onClose={close} title="Approved" footer={<div className="flex justify-end gap-2">{offer && <Button variant="secondary" onClick={() => go(`chat/${a.from}`)}>{e.name} has a question</Button>}<Button variant="secondary" onClick={() => go('live')}>See activity</Button><Button onClick={close}>Done</Button></div>}>
+      <Drawer open onClose={close} title="Approved" footer={<div className="flex justify-end gap-2">{offer && <Button variant="secondary" onClick={() => go(`chat/${a.from}`)}>{e.name} has a question</Button>}<Button variant="secondary" onClick={() => { close(); go('live'); }}>See live operations</Button><Button onClick={close}>Done</Button></div>}>
         <EmptyState
           icon={<SuccessIcon className="h-12 w-12 text-success-600" />}
           title={a.kind === 'Review' ? 'Feed reviewed' : `${e.name} is on it`}
-          body={a.kind === 'Review' ? 'Connect Google from Sales channels whenever you’re ready. Nothing is sent without your yes.' : `${fill(a.title)}. You can follow the work in Activity${a.alwaysPerm && always ? `, and ${e.name} won’t ask for this again` : ''}.`}
+          body={a.kind === 'Review' ? 'Connect Google from Sales channels whenever you’re ready. Nothing is sent without your yes.' : `${fill(a.title)}. You can follow the work in Live operations${a.alwaysPerm && always ? `, and ${e.name} won’t ask for this again` : ''}.`}
         />
       </Drawer>
     );

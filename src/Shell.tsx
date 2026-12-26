@@ -1,38 +1,48 @@
-import { ComponentType, ReactNode, useEffect, useState } from 'react';
-import { Chart, ChannelsIcon, CloseIcon, Flash, HambergerMenu, HomeIcon, Icon, InboxIcon, Logo, Logout, Message, OrdersIcon, ProductsIcon, Setting2, Shop, Tooltip, TrendUp, User } from '@channel-lift/ui';
-import { STORE } from './data';
-import { SOURCES, useStore } from './store';
-import { Avatar, SourceMark, demoState } from './ui';
+import { ComponentType, ReactNode, useCallback, useEffect, useState } from 'react';
+import { Building, Button, Chart, ChannelsIcon, CloseIcon, Flash, HambergerMenu, HomeIcon, Icon, InboxIcon, Logo, Message, OrdersIcon, ProductsIcon, Setting2, Shop, Tooltip, TrendUp } from '@channel-lift/ui';
+import { AccountBar, StoreMenu } from './AccountBar';
+import { Search, SearchButton } from './Search';
+import { DEMO, useStore } from './store';
+import { demoState } from './ui';
+import { Glyph } from './glyphs';
 import { TeamList } from './screens/Chat';
 import { RestartDemo } from './RestartDemo';
 
-type Glyph = Parameters<typeof Icon>[0]['as'];
-interface Item { label: string; path: string; glyph?: Glyph; NavIcon?: ComponentType<{ className?: string }>; badge?: string; urgent?: boolean }
+type NavGlyph = Parameters<typeof Icon>[0]['as'];
+interface Item { label: string; path: string; glyph?: NavGlyph; NavIcon?: ComponentType<{ className?: string }>; badge?: string; urgent?: boolean }
+
+const PeopleIcon = ({ className }: { className?: string }) => <Glyph name="people" size={20} className={className} />;
+
+/** Today says it itself, and these pages are about the account, not about sample data. */
+const OWN = ['today', 'stores', 'companies', 'company', 'account', 'add-store', 'add-company'];
 
 // Grouped menu with section labels. The packages/ui Sidebar has no section labels, so the
 // prototype draws its own from the same tokens and icons.
 export function Shell({ route, children }: { route: string; children: ReactNode }) {
-  const { s, open, logout } = useStore();
+  const { s, open: decisions, waiting, setupOpen, continueSetup, setSlim, stores, openStore } = useStore();
+  const open = [...decisions, ...waiting];
   const [menu, setMenu] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const find = useCallback(() => { setMenu(false); setSearching(true); }, []);
   useEffect(() => {
     setMenu(false);
-  }, [route]);
+  }, [route, s.storeId]);
 
   const sections: { title?: string; items: Item[] }[] = [
     {
       items: [
-        { label: 'Home', path: 'home', NavIcon: HomeIcon },
-        { label: 'Approvals', path: 'approvals', NavIcon: InboxIcon, badge: open.length && demoState() !== 'empty' ? String(open.length) : undefined, urgent: true },
-        { label: 'Growth ideas', path: 'growth', glyph: TrendUp },
+        { label: 'Today', path: 'today', NavIcon: HomeIcon },
         { label: 'Team chat', path: 'chat', glyph: Message },
-        { label: 'Activity', path: 'live', glyph: Flash },
+        { label: 'Approvals', path: 'approvals', NavIcon: InboxIcon, badge: open.length && !setupOpen && demoState() !== 'empty' ? String(open.length) : undefined, urgent: true },
+        { label: 'Growth ideas', path: 'growth', glyph: TrendUp },
+        { label: 'Live operations', path: 'live', glyph: Flash },
         { label: 'Performance', path: 'performance', glyph: Chart },
       ],
     },
     { title: 'Store', items: [{ label: 'Products', path: 'products', NavIcon: ProductsIcon }, { label: 'Orders', path: 'orders', NavIcon: OrdersIcon }, { label: 'Sales channels', path: 'channels', NavIcon: ChannelsIcon }] },
-    { title: 'Your team', items: [{ label: 'AI team', path: 'team', glyph: User }, { label: 'AI Marketplace', path: 'marketplace', glyph: Shop }] },
+    { title: 'Your team', items: [{ label: 'Agents', path: 'team', NavIcon: PeopleIcon }, { label: 'AI Marketplace', path: 'marketplace', glyph: Shop }] },
   ];
-  // In Team chat the sidebar folds to icons on desktop, next to the teammate list; on a phone the menu opens as an overlay.
+  // In Team chat the sidebar folds to icons on desktop, next to the list of chats; on a phone the menu opens as an overlay.
   const [page, room] = route.split('/');
   const inChat = page === 'chat';
   const active = (p: string) => route === p || route.startsWith(`${p}/`);
@@ -42,16 +52,10 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
   const nav = (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-5 pb-4 pt-5">
-        <a href="#/home" aria-label="Channel Lift, home"><Logo className="h-8" /></a>
+        <a href="#/today" aria-label="Channel Lift, go to Today"><Logo className="h-8" /></a>
         <button type="button" aria-label="Close menu" onClick={() => setMenu(false)} className="rounded-cl p-2 text-neutral-600 hover:bg-neutral-100 md:hidden"><CloseIcon /></button>
       </div>
-      <div className="mx-3 mb-3 flex items-center gap-3 rounded-cl border border-neutral-200 px-3 py-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-cl bg-neutral-50"><SourceMark /></span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-neutral-900">{STORE.name}</p>
-          <p className="truncate text-xs text-neutral-600">{SOURCES[s.source].detail}</p>
-        </div>
-      </div>
+      <div className="mb-3 flex flex-col gap-3 border-b border-divider px-3 pb-4"><StoreMenu /><SearchButton onOpen={find} /></div>
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3">
         {sections.map((sec, i) => (
           <div key={i} className="flex flex-col gap-0.5 pb-3">
@@ -76,21 +80,9 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
           </div>
         ))}
       </nav>
-      <div className="flex flex-col gap-1 border-t border-neutral-200 p-3">
-        <RestartDemo className="mb-1 w-full" />
-        <a href="#/settings" aria-current={active('settings') ? 'page' : undefined} className={`flex h-10 items-center gap-3 rounded-cl px-3 text-sm ${active('settings') ? 'bg-primary-50 font-semibold text-primary' : 'text-neutral-700 hover:bg-neutral-100'}`}>
-          <Icon as={Setting2} size={20} /> Settings
-        </a>
-        <div className="flex items-center gap-3 px-3 py-2">
-          <Avatar id="you" size={32} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-neutral-900">{s.owner}</p>
-            <p className="truncate text-xs text-neutral-600">Owner</p>
-          </div>
-          <button type="button" onClick={logout} aria-label="Log out" title="Log out" className="rounded-cl p-2 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900">
-            <Icon as={Logout} size={18} />
-          </button>
-        </div>
+      <div className="flex flex-col gap-2 border-t border-divider p-3">
+        <RestartDemo className="w-full" />
+        <AccountBar settings={active('settings')} onSlim={menu ? undefined : () => setSlim(true)} />
       </div>
     </div>
   );
@@ -111,12 +103,11 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
       </Tooltip>
     );
   };
-  // Icons only, for Team chat on desktop: same items and order as the full sidebar.
+  // Icons only, for Team chat on desktop and when the owner folds the menu: same items and order as the full sidebar.
   const rail = (
     <div className="flex h-full flex-col items-center gap-1 py-4">
-      <Tooltip content={`${STORE.name}, home`} placement="right" strategy="fixed">
-        <a href="#/home" aria-label={`${STORE.name}, home`} className="mb-2 flex h-10 w-10 items-center justify-center rounded-cl border border-neutral-200 hover:bg-neutral-50"><span aria-hidden="true" className="flex"><SourceMark /></span></a>
-      </Tooltip>
+      <div className="w-10"><StoreMenu slim /></div>
+      <div className="mb-1 border-b border-divider pb-2"><SearchButton slim onOpen={find} /></div>
       <nav aria-label="Main" className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">
         {sections.map((sec, i) => (
           <div key={i} className={`flex flex-col items-center gap-1 ${i ? 'border-t border-neutral-200 pt-2' : ''} pb-2`}>
@@ -126,10 +117,7 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
       </nav>
       <div className="flex flex-col items-center gap-1 border-t border-neutral-200 pt-2">
         <RestartDemo iconOnly />
-        {railLink({ label: 'Settings', path: 'settings', glyph: Setting2 })}
-        <Tooltip content="Log out" placement="right" strategy="fixed">
-          <button type="button" onClick={logout} aria-label="Log out" className="flex h-10 w-10 items-center justify-center rounded-cl text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"><Icon as={Logout} size={18} /></button>
-        </Tooltip>
+        <AccountBar slim settings={active('settings')} onSlim={inChat ? undefined : () => setSlim(false)} />
       </div>
     </div>
   );
@@ -140,13 +128,14 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
       {inChat ? (
         <>
           <aside className="hidden w-16 shrink-0 border-r border-neutral-200 bg-white md:block">{rail}</aside>
-          <aside className={`${room ? 'hidden' : 'flex'} w-full shrink-0 flex-col border-r border-neutral-200 bg-white md:flex md:w-72`}>
+          <aside className={`${room ? 'hidden' : 'flex'} w-full shrink-0 flex-col border-r border-neutral-200 bg-surface-page md:flex md:w-[304px]`}>
             <TeamList room={room} onMenu={() => setMenu(true)} />
           </aside>
         </>
       ) : (
-        <aside className="hidden w-64 shrink-0 border-r border-neutral-200 bg-white md:block">{nav}</aside>
+        <aside className={`hidden shrink-0 border-r border-neutral-200 bg-white md:block ${s.slim ? 'w-16' : 'w-64'}`}>{s.slim ? rail : nav}</aside>
       )}
+      <Search open={searching} onOpen={find} onClose={() => setSearching(false)} pages={[...sections.flatMap((x) => x.items), { label: 'Settings', path: 'settings', glyph: Setting2 }, { label: 'My stores', path: 'stores', glyph: Building }].map((it) => ({ label: it.label, path: it.path, icon: glyph(it) }))} />
       {menu && (
         <div className="fixed inset-0 z-40 md:hidden">
           <button type="button" aria-label="Close menu" className="absolute inset-0 bg-neutral-900/40" onClick={() => setMenu(false)} />
@@ -159,6 +148,18 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
           <button type="button" aria-label="Open menu" onClick={() => setMenu(true)} className="rounded-cl p-2 text-neutral-700 hover:bg-neutral-100"><Icon as={HambergerMenu} size={20} /></button>
           <Logo className="h-7" />
         </header>
+        )}
+        {s.storeId === DEMO && (
+          <div className="flex shrink-0 items-center gap-3 border-b border-primary-200 bg-primary-50 px-4 py-2 md:px-6">
+            <p className="min-w-0 flex-1 text-sm text-neutral-800">This is a demo store with sample data. Your own store isn’t touched.</p>
+            <Button variant="secondary" size="sm" onClick={() => openStore(stores[0].id)}>Back to {stores[0].name}</Button>
+          </div>
+        )}
+        {setupOpen && !OWN.includes(page) && (
+          <div className="flex shrink-0 items-center gap-3 border-b border-primary-200 bg-primary-50 px-4 py-2 md:px-6">
+            <p className="min-w-0 flex-1 text-sm text-neutral-800">You’re looking at sample data.</p>
+            <Button variant="secondary" size="sm" onClick={continueSetup}>Continue setup</Button>
+          </div>
         )}
         {/* In chat only the message list scrolls, so the composer stays at the bottom. */}
         <main id="main-content" tabIndex={-1} className={`flex min-h-0 min-w-0 flex-1 flex-col focus:outline-none ${inChat ? 'overflow-hidden' : 'overflow-y-auto'}`}>{children}</main>

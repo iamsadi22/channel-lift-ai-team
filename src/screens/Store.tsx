@@ -5,11 +5,14 @@ import { Avatar, Page, PageHeader, SourceMark, eur, go } from '../ui';
 
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { Eligible: 'success', 'Low stock': 'warning', 'Blocked: missing colour': 'warning', 'Out of stock in feed': 'neutral' };
 
-export function Products() {
+/** Scrolls to the row that search opened. */
+const reveal = (el: HTMLElement | null) => el?.closest('tr')?.scrollIntoView({ block: 'center' });
+
+export function Products({ pick }: { pick?: string }) {
   const { s } = useStore();
   return (
     <Page>
-      <PageHeader title="Products" sub={`12 of ${count(s.catalog.total)} sample products.`+ ' Theo keeps them complete; Gia keeps each one eligible in your feed.'} />
+      <PageHeader title="Products" sub={`12 of ${count(s.catalog.total)} sample products.`+ ' The Catalog Specialist keeps them complete; the Feed Specialist keeps each one eligible in your feed.'} />
       <Table scrollRegionLabel="Products">
         <TableHead>
           <TableRow>
@@ -23,9 +26,9 @@ export function Products() {
           {PRODUCTS.map((p) => {
             const price = s.prices[p.title] ?? p.price;
             return (
-              <TableRow key={p.sku}>
+              <TableRow key={p.sku} selected={p.sku === pick}>
                 <TableCell>
-                  <p className="text-sm font-medium text-neutral-900">{p.title}</p>
+                  <p ref={p.sku === pick ? reveal : undefined} className="text-sm font-medium text-neutral-900">{p.title}</p>
                   <p className="text-xs text-neutral-600">{p.sku}</p>
                 </TableCell>
                 <TableCell className="tabular-nums">
@@ -43,10 +46,10 @@ export function Products() {
   );
 }
 
-export function Orders() {
+export function Orders({ pick }: { pick?: string }) {
   return (
     <Page>
-      <PageHeader title="Orders" sub="Latest sample orders. Penny reads every order to track sales and profit." />
+      <PageHeader title="Orders" sub="Latest sample orders. The Order & Stock Specialist matches every order with your stock." />
       <Table scrollRegionLabel="Orders">
         <TableHead>
           <TableRow>
@@ -55,8 +58,8 @@ export function Orders() {
         </TableHead>
         <TableBody>
           {ORDERS.map((o) => (
-            <TableRow key={o.id}>
-              <TableCell className="font-medium">{o.id}</TableCell>
+            <TableRow key={o.id} selected={o.id === `#${pick}`}>
+              <TableCell className="font-medium"><span ref={o.id === `#${pick}` ? reveal : undefined}>{o.id}</span></TableCell>
               <TableCell>{o.customer}</TableCell>
               <TableCell className="tabular-nums">{o.items}</TableCell>
               <TableCell className="tabular-nums">{eur(o.total)}</TableCell>
@@ -71,23 +74,24 @@ export function Orders() {
 }
 
 const CHANNELS = [
-  { name: '', logo: '', source: true, owner: 'theo', line: '', status: 'Connected' },
-  { name: 'Google Shopping', logo: './google-logo.png', owner: 'gia', line: '', status: '', approval: 'a1' },
-  { name: 'Instagram & Facebook', logo: './meta-logo.png', owner: 'mika', line: 'Sell in Instagram and Facebook shops from the same clean data.', status: 'Not started' },
-  { name: 'eBay', logo: '', owner: 'eddie', line: 'A second marketplace, with stock kept in sync.', status: 'Not started' },
+  { name: '', logo: '', source: true, owner: 'catalog', line: '', status: 'Connected' },
+  { name: 'Google Shopping', logo: './google-logo.png', owner: 'feed', line: '', status: '', approval: 'a1' },
+  { name: 'Instagram & Facebook', logo: './meta-logo.png', owner: 'instagram', line: 'Sell in Instagram and Facebook shops from the same clean data.', status: 'Not started' },
+  { name: 'eBay', logo: '', owner: 'ebay', line: 'A second marketplace, with stock kept in sync.', status: 'Not started' },
 ];
 
 export function Channels() {
   const { s, feed, connectGoogle, importing } = useStore();
   return (
     <Page>
-      <PageHeader title="Channels" sub="Where you sell. Each channel has an employee who owns it." />
+      <PageHeader title="Channels" sub="Where you sell. Each channel has an agent who looks after it." />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {CHANNELS.map((c) => {
           const staffed = s.team.includes(c.owner);
           const live = c.approval ? s.approvals.find((a) => a.id === c.approval)?.decided === 'approved' : false;
           const google = c.approval === 'a1';
-          const status = google ? (live ? 'Sent for Google review' : s.google ? 'Connected' : 'Feed created') : staffed && c.status === 'Not started' ? 'Being set up' : c.status;
+          const did = (job: string, scene: string) => s.runs.some((r) => r.job === job && r.steps.some((x) => x.scene === scene));
+          const status = did('ebay', 'list') && c.owner === 'ebay' ? 'Selling' : did('meta', 'sent') && c.owner === 'instagram' ? 'Sent for Meta review' : google ? (live ? 'Sent for Google review' : s.google ? 'Connected' : 'Feed created') : staffed && c.status === 'Not started' ? 'Being set up' : c.status;
           const line = google
             ? s.google
               ? `Google is connected. ${count(feed.eligible)} eligible products wait for your yes to publish.`
@@ -113,7 +117,7 @@ export function Channels() {
                 )}
                 {!staffed && <Button size="sm" onClick={() => go(`marketplace/${c.owner}`)}>See {employee(c.owner).name}</Button>}
                 {google && !s.google && <Button size="sm" variant="secondary" onClick={connectGoogle}>Connect Google</Button>}
-                {google && s.google && !live && <Button size="sm" variant="secondary" onClick={() => go('approvals')}>Review</Button>}
+                {google && s.google && !live && <Button size="sm" variant="secondary" onClick={() => go(s.runs.some((r) => r.job === 'google' && !r.over) ? 'chat/team' : 'approvals')}>Review</Button>}
               </div>
             </Card>
           );

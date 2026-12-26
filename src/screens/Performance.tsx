@@ -1,7 +1,7 @@
 import { Banner, Button, Card } from '@channel-lift/ui';
 import { Metrics, Page, PageHeader, SampleNote, demoState, eur, go } from '../ui';
 
-// Sample split of the last 7 days; revenue matches the Home card.
+// Sample split of the last 7 days; revenue matches the figures on Today.
 const CHANNELS = [
   { name: 'Online store', revenue: 5320, orders: 41 },
   { name: 'Google Shopping (free listings)', revenue: 3620, orders: 27 },
@@ -11,7 +11,7 @@ export function Performance() {
   const state = demoState();
   return (
     <Page>
-      <PageHeader title="Performance" sub={<>Last 7 days (18–24 Dec) compared with the 7 days before. Tracked by Penny. <SampleNote /></>} />
+      <PageHeader title="Performance" sub={<>Last 7 days (18–24 Dec) compared with the 7 days before. Tracked by the Profit Analyst. <SampleNote /></>} />
       <Metrics state={state} />
       {state !== 'empty' && state !== 'loading' && state !== 'error' && (
         <>

@@ -26,23 +26,23 @@ export function Settings() {
       <AwayMode />
       <Card surface="plain" className="flex flex-col gap-3 bg-white p-5">
         <h2 className="text-base font-semibold text-neutral-900">Plan</h2>
-        <p className="text-sm text-neutral-700">Growth plan, €49/month: Lifty, Gia, Theo and Penny included.</p>
-        {extra.length > 0 && <p className="text-sm text-neutral-700">Hired from the marketplace: {extra.map((id) => `${employee(id).name} (€${employee(id).price})`).join(', ')}.</p>}
+        <p className="text-sm text-neutral-700">Growth plan, €49/month: Lifty and five specialists included.</p>
+        {extra.length > 0 && <p className="text-sm text-neutral-700">Added from AI Marketplace: {extra.map((id) => `${employee(id).name} (€${employee(id).price})`).join(', ')}.</p>}
         <p className="text-sm font-medium text-neutral-900">Total: €{monthly}/month (sample prices)</p>
       </Card>
       <Card surface="plain" className="flex flex-col items-start gap-3 bg-white p-5">
         <h2 className="text-base font-semibold text-neutral-900">Prototype</h2>
-        <p className="text-sm text-neutral-700">Check how Home and Performance look while loading, with no data yet, or when data fails to load.</p>
+        <p className="text-sm text-neutral-700">Check how Today and Performance look while loading, with no data yet, or when data fails to load.</p>
         <div className="flex flex-wrap gap-2">
           {['loading', 'empty', 'error'].map((st) => (
-            <a key={st} href={`?state=${st}#/home`} className="rounded-cl border border-neutral-200 px-3 py-1.5 text-sm text-neutral-700 hover:border-primary hover:text-primary">Show {st} state</a>
+            <a key={st} href={`?state=${st}#/today`} className="rounded-cl border border-neutral-200 px-3 py-1.5 text-sm text-neutral-700 hover:border-primary hover:text-primary">Show {st} state</a>
           ))}
-          <a href="?#/home" className="rounded-cl px-3 py-1.5 text-sm text-primary hover:underline">Back to normal</a>
+          <a href="?#/today" className="rounded-cl px-3 py-1.5 text-sm text-primary hover:underline">Back to normal</a>
         </div>
-        <p className="text-sm text-neutral-700">Check a catalog import: a large store of 8,500 products from sign-up, or part of the import failing and Gia retrying.</p>
+        <p className="text-sm text-neutral-700">Check a catalog import: a large store of 8,500 products from sign-up, or part of the import failing and the Feed Specialist retrying.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => { reset(); location.search = '?catalog=large'; }}>Restart with 8,500 products</Button>
-          <Button variant="secondary" onClick={() => { failImport(); go('home'); }}>Show a partial import failure</Button>
+          <Button variant="secondary" onClick={() => { failImport(); go('today'); }}>Show a partial import failure</Button>
         </div>
         <p className="text-sm text-neutral-700">Start again from sign-up with the sample data.</p>
         <Button variant="secondary" onClick={() => setConfirm(true)}>Restart demo</Button>
@@ -51,7 +51,7 @@ export function Settings() {
         open={confirm}
         onClose={() => setConfirm(false)}
         title="Restart the demo?"
-        description="Your approvals, hires and chats in this browser are cleared."
+        description="Your approvals, agents and chats in this browser are cleared."
         footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="destructive" onClick={reset}>Restart</Button></>}
       >
         {null}
@@ -114,8 +114,8 @@ function AwayMode() {
             <h3 className="text-sm font-semibold text-neutral-900">What you’ll hear</h3>
             <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-neutral-700">
               <li>One line a day from Lifty, only when something waits for you.</li>
-              <li>A message from Theo if a best seller is about to run out.</li>
-              <li>A decision older than 7 days expires. The employee prepares it again with fresh numbers when you’re back.</li>
+              <li>A message from the Order & Stock Specialist if a best seller is about to run out.</li>
+              <li>A decision older than 7 days expires. The agent prepares it again with fresh numbers when you’re back.</li>
             </ul>
           </section>
         </div>

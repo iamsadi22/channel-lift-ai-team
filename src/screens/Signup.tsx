@@ -67,14 +67,15 @@ export function Signup() {
     if (/^(info|hello|hi|contact|support|sales|admin|shop|store|team|office|mail)$/i.test(box)) return 'there';
     return box.split(/[._+\d-]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'there';
   };
-  const enter = (owner: string) => {
-    if (!login) return start(owner);
-    location.hash = '#/home';
-    finish();
+  const enter = (owner: string, email?: string) => {
+    if (!login) return start(owner, email);
+    location.hash = '#/today';
+    finish(email);
   };
   const submit = (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
-    enter(nameFrom(String(new FormData(ev.currentTarget).get('email'))));
+    const email = String(new FormData(ev.currentTarget).get('email'));
+    enter(nameFrom(email), email);
   };
   return (
     <div className="flex min-h-screen bg-white md:h-screen">

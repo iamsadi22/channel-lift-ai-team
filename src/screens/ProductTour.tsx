@@ -2,7 +2,7 @@ import { ComponentType, ReactNode, useEffect, useState } from 'react';
 import { Badge, ChannelsIcon, Chart, HomeIcon, Icon, InboxIcon, Logo, OrdersIcon, ProductsIcon, SuccessIcon, TrendUp, WarningIcon } from '@channel-lift/ui';
 
 const MENU: { label: string; glyph?: Parameters<typeof Icon>[0]['as']; NavIcon?: ComponentType<{ className?: string }> }[] = [
-  { label: 'Home', NavIcon: HomeIcon },
+  { label: 'Today', NavIcon: HomeIcon },
   { label: 'Performance', glyph: Chart },
   { label: 'Approvals', NavIcon: InboxIcon },
   { label: 'Growth ideas', glyph: TrendUp },
@@ -14,7 +14,7 @@ const MENU: { label: string; glyph?: Parameters<typeof Icon>[0]['as']; NavIcon?:
 /** The tour, one step per scene, in the order the website tells it. Numbers match the sample store. */
 const SCENES: { on: string; title: string; text: string; rows?: string[]; body?: 'metrics' | 'decision' }[] = [
   { on: 'Performance', title: 'See what makes you money', text: 'Revenue and profit across your products and channels, last 7 days.', body: 'metrics' },
-  { on: 'Home', title: 'Know what to fix first', text: 'The issues that cost you sales, most important first.', rows: ['3 best sellers are out of stock', '12 products are blocked on Google', 'Backpack sales are down 38%'] },
+  { on: 'Today', title: 'Know what to fix first', text: 'The issues that cost you sales, most important first.', rows: ['3 best sellers are out of stock', '12 products are blocked on Google', 'Backpack sales are down 38%'] },
   { on: 'Products', title: 'AI handles the fixes', text: 'Routine listing and channel work gets done for you.', rows: ['8 missing barcodes added', '31 products put in the right category', '6 prices matched to your store'] },
   { on: 'Approvals', title: 'You decide', text: 'Lower the Alpine 30L backpack from €129 to €119? Estimated extra profit: €180 a month.', body: 'decision' },
 ];
@@ -52,7 +52,7 @@ export function ProductTour() {
         <div className={`${open ? 'hidden lg:flex' : 'flex'} w-44 shrink-0 flex-col gap-1 border-r border-neutral-200 bg-neutral-50 p-3`}>
           <Logo className="mb-3 h-6 self-start" />
           {MENU.map((m) => {
-            const on = open ? SCENES[i].on === m.label : m.label === 'Home';
+            const on = open ? SCENES[i].on === m.label : m.label === 'Today';
             return (
               <span key={m.label} className={`flex h-9 shrink-0 items-center gap-2.5 rounded-cl px-2 text-sm ${on ? 'bg-primary-50 font-semibold text-primary' : 'text-neutral-700'}`}>
                 {m.NavIcon ? <m.NavIcon className="h-[18px] w-[18px]" /> : <Icon as={m.glyph!} size={18} />}
@@ -140,7 +140,7 @@ function Poster() {
 
 function Scene({ index, ms }: { index: number; ms: number }) {
   const sc = SCENES[index];
-  const RowIcon = sc.on === 'Home' ? WarningIcon : SuccessIcon;
+  const RowIcon = sc.on === 'Today' ? WarningIcon : SuccessIcon;
   const body: ReactNode =
     sc.body === 'metrics' ? METRICS
     : sc.body === 'decision' ? (ms > 2200
@@ -149,7 +149,7 @@ function Scene({ index, ms }: { index: number; ms: number }) {
     : (
       <ul className="flex flex-col gap-3">
         {sc.rows?.map((t, n) => (
-          <li key={t} className={`flex items-center gap-2 text-sm transition-opacity motion-reduce:transition-none ${ms > 600 * (n + 1) ? '' : 'opacity-0'}`}><RowIcon className={`h-4 w-4 shrink-0 ${sc.on === 'Home' ? 'text-warning-600' : 'text-success-600'}`} />{t}</li>
+          <li key={t} className={`flex items-center gap-2 text-sm transition-opacity motion-reduce:transition-none ${ms > 600 * (n + 1) ? '' : 'opacity-0'}`}><RowIcon className={`h-4 w-4 shrink-0 ${sc.on === 'Today' ? 'text-warning-600' : 'text-success-600'}`} />{t}</li>
         ))}
       </ul>
     );

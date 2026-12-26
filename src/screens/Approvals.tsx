@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Badge, Button, Card, EmptyState, SuccessIcon, Tabs } from '@channel-lift/ui';
 import { employee, useStore } from '../store';
-import { ApprovalDrawer, ApprovalRow, Avatar, Page, PageHeader } from '../ui';
+import { ApprovalDrawer, ApprovalRow, WaitingJobRow, Avatar, Page, PageHeader } from '../ui';
 
 export function Approvals() {
-  const { s, open } = useStore();
+  const { s, open, waiting } = useStore();
   const [tab, setTab] = useState('open');
   const [review, setReview] = useState<string | null>(null);
   const decided = s.approvals.filter((a) => a.decided);
@@ -17,19 +17,20 @@ export function Approvals() {
         activeKey={tab}
         onChange={setTab}
         items={[
-          { key: 'open', label: `Waiting for you (${open.length})` },
+          { key: 'open', label: `Waiting for you (${open.length + waiting.length})` },
           { key: 'decided', label: `Decided (${decided.length})` },
         ]}
       />
       <div className="flex flex-col gap-3">
         {tab === 'open' &&
-          (open.length ? (
+          (open.length + waiting.length ? (
             <Card surface="plain" className="divide-y divide-neutral-100 border-transparent">
+              {waiting.map((r) => <WaitingJobRow key={r.id} run={r} />)}
               {open.map((a) => <ApprovalRow key={a.id} a={a} onOpen={() => setReview(a.id)} />)}
             </Card>
           ) : (
             <Card surface="plain">
-              <EmptyState icon={<SuccessIcon className="h-10 w-10 text-success-600" />} title="Nothing waits for you" body="New decisions show up here and on Home." />
+              <EmptyState icon={<SuccessIcon className="h-10 w-10 text-success-600" />} title="Nothing waits for you" body="New decisions show up here and on Today." />
             </Card>
           ))}
         {tab === 'decided' &&

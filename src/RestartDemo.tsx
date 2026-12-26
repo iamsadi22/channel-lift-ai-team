@@ -19,7 +19,7 @@ export function RestartDemo({ className, iconOnly }: { className?: string; /** F
         open={confirm}
         onClose={() => setConfirm(false)}
         title="Restart the demo?"
-        description="You go back to the sign-up page. Your answers, approvals, hires and chats in this browser are cleared."
+        description="You go back to the sign-up page. Your answers, approvals, agents and chats in this browser are cleared."
         footer={<><Button variant="secondary" onClick={() => setConfirm(false)}>Cancel</Button><Button variant="destructive" onClick={reset}>Restart</Button></>}
       >
         {null}
