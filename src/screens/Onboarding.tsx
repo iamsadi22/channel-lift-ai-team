@@ -3,6 +3,7 @@ import { ArrowRight2, Badge, Button, ChatComposer, Icon, Logo, ProgressBar, Shop
 import { STORE } from '../data';
 import { SourceId, count, now, useStore } from '../store';
 import { Avatar } from '../ui';
+import { RestartDemo } from '../RestartDemo';
 
 interface Choice { title: string; sub: string; icon?: ReactNode; /** A source logo: neutral tile so brand colours read true. */ logo?: boolean }
 
@@ -115,6 +116,7 @@ export function Onboarding() {
     <div className="fixed inset-0 flex flex-col bg-white">
       <header className="flex h-16 shrink-0 items-center border-b border-neutral-200 px-6 lg:px-10">
         <Logo className="h-8" />
+        <RestartDemo className="ml-auto" />
       </header>
       <div className="flex min-h-0 flex-1">
           <aside className="hidden w-[36%] max-w-xl flex-col justify-between gap-8 overflow-y-auto bg-neutral-900 p-10 text-white lg:flex">

@@ -4,6 +4,7 @@ import { STORE } from './data';
 import { SOURCES, useStore } from './store';
 import { Avatar, SourceMark, demoState } from './ui';
 import { TeamList } from './screens/Chat';
+import { RestartDemo } from './RestartDemo';
 
 type Glyph = Parameters<typeof Icon>[0]['as'];
 interface Item { label: string; path: string; glyph?: Glyph; NavIcon?: ComponentType<{ className?: string }>; badge?: string; urgent?: boolean }
@@ -76,6 +77,7 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
         ))}
       </nav>
       <div className="flex flex-col gap-1 border-t border-neutral-200 p-3">
+        <RestartDemo className="mb-1 w-full" />
         <a href="#/settings" aria-current={active('settings') ? 'page' : undefined} className={`flex h-10 items-center gap-3 rounded-cl px-3 text-sm ${active('settings') ? 'bg-primary-50 font-semibold text-primary' : 'text-neutral-700 hover:bg-neutral-100'}`}>
           <Icon as={Setting2} size={20} /> Settings
         </a>
@@ -123,6 +125,7 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
         ))}
       </nav>
       <div className="flex flex-col items-center gap-1 border-t border-neutral-200 pt-2">
+        <RestartDemo iconOnly />
         {railLink({ label: 'Settings', path: 'settings', glyph: Setting2 })}
         <Tooltip content="Log out" placement="right" strategy="fixed">
           <button type="button" onClick={logout} aria-label="Log out" className="flex h-10 w-10 items-center justify-center rounded-cl text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"><Icon as={Logout} size={18} /></button>
